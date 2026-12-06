@@ -1,69 +1,429 @@
-import Image from "next/image";
+"use client";
 
-export default function Home() {
+import React, { useState, useMemo, useEffect } from "react";
+import startupsData from "@/data/startups.json";
+import {
+  extractProfileFromText,
+  rankStartups,
+  RankedMatch,
+  UserProfile,
+} from "@/lib/engine";
+import LandingAuth, { AuthUser } from "@/components/LandingAuth";
+import Sidebar, { TabId } from "@/components/Sidebar";
+import ProfileStep from "@/components/ProfileStep";
+import MatchesStep from "@/components/MatchesStep";
+import ComposeStep from "@/components/ComposeStep";
+import TrackerStep, { OutreachStatus, TrackerItem } from "@/components/TrackerStep";
+import FounderDrawer from "@/components/FounderDrawer";
+
+const SAMPLE_RESUME = `Arjun Sharma | Full-Stack & AI Engineer
+Email: arjun.sharma@example.com
+Education: B.Tech Computer Science, IIT Bombay
+Experience: Built full-stack AI agents, Next.js dashboards, and Python LLM pipelines. Shipped an automated WhatsApp D2C workflow engine and developer APIs with TypeScript and Node.js.
+Interests: Consumer AI, AI Agents, FinTech, Developer Tools`;
+
+function getTrackerKey(email: string) {
+  return `proofr_tracker_${(email || "guest").trim().toLowerCase()}`;
+}
+
+function getProfileKey(email: string) {
+  return `proofr_profile_${(email || "guest").trim().toLowerCase()}`;
+}
+
+function parseExcluded(raw: string): string[] {
+  return raw
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+export default function OutreachApp() {
+  const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
+  const [activeTab, setActiveTab] = useState<TabId>("profile");
+  const [rawResume, setRawResume] = useState<string>("");
+  const [userName, setUserName] = useState<string>("");
+  const [userEmail, setUserEmail] = useState<string>("");
+  const [schoolName, setSchoolName] = useState<string>("");
+  const [weeklyGoal, setWeeklyGoal] = useState<number>(5);
+  const [excludedText, setExcludedText] = useState<string>("");
+  const [profile, setProfile] = useState<UserProfile>(() =>
+    extractProfileFromText("", "", "", "", 5, [])
+  );
+
+  const [sectorFilter, setSectorFilter] = useState<string>("All");
+  const [selectedDrawer, setSelectedDrawer] = useState<RankedMatch | null>(null);
+  const [activeComposeId, setActiveComposeId] = useState<string>(startupsData[0].id);
+  const [batchIds, setBatchIds] = useState<string[]>([]);
+  const [editedSubjects, setEditedSubjects] = useState<Record<string, string>>({});
+  const [editedBodies, setEditedBodies] = useState<Record<string, string>>({});
+  const [sending, setSending] = useState<boolean>(false);
+  const [lastPreviewUrl, setLastPreviewUrl] = useState<string | null>(null);
+  const [mxResult, setMxResult] = useState<{ valid: boolean; records: string[] } | null>(null);
+  const [tracker, setTracker] = useState<TrackerItem[]>([]);
+
+  const hydrateUserWorkspace = (user: AuthUser) => {
+    setCurrentUser(user);
+    setUserName(user.name);
+    setUserEmail(user.email);
+
+    if (user.isDemo || user.email === "arjun.sharma@example.com") {
+      setRawResume(SAMPLE_RESUME);
+      setSchoolName("IIT Bombay");
+      setWeeklyGoal(5);
+      setExcludedText("");
+      setProfile(extractProfileFromText(SAMPLE_RESUME, user.name, user.email, "IIT Bombay", 5, []));
+      const demoTracker = localStorage.getItem(getTrackerKey(user.email));
+      setTracker(demoTracker ? JSON.parse(demoTracker) : []);
+      return;
+    }
+
+    const savedProf = localStorage.getItem(getProfileKey(user.email));
+    if (savedProf) {
+      try {
+        const parsed = JSON.parse(savedProf);
+        const text = parsed.rawResume || "";
+        const school = parsed.schoolName || "";
+        const goal = parsed.weeklyGoal || 5;
+        const excl = parsed.excludedText || "";
+        setRawResume(text);
+        setSchoolName(school);
+        setWeeklyGoal(goal);
+        setExcludedText(excl);
+        setProfile(
+          extractProfileFromText(text, user.name, user.email, school, goal, parseExcluded(excl))
+        );
+      } catch {}
+    } else {
+      setRawResume("");
+      setSchoolName("");
+      setWeeklyGoal(5);
+      setExcludedText("");
+      setProfile(extractProfileFromText("", user.name, user.email, "", 5, []));
+    }
+
+    const userTracker = localStorage.getItem(getTrackerKey(user.email));
+    setTracker(userTracker ? JSON.parse(userTracker) : []);
+  };
+
+  useEffect(() => {
+    const savedUser = localStorage.getItem("scoutindia_user");
+    if (savedUser) {
+      try {
+        const parsed: AuthUser = JSON.parse(savedUser);
+        if (parsed.email) {
+          hydrateUserWorkspace(parsed);
+        }
+      } catch {}
+    }
+  }, []);
+
+  const persistUserProfile = (text: string, school: string, goal: number, excl: string) => {
+    if (!userEmail || currentUser?.isDemo) return;
+    localStorage.setItem(
+      getProfileKey(userEmail),
+      JSON.stringify({ rawResume: text, schoolName: school, weeklyGoal: goal, excludedText: excl })
+    );
+  };
+
+  const saveTracker = (items: TrackerItem[]) => {
+    setTracker(items);
+    localStorage.setItem(getTrackerKey(userEmail), JSON.stringify(items));
+  };
+
+  const rankedMatches = useMemo(() => {
+    const all = rankStartups(profile, startupsData);
+    if (sectorFilter === "All") return all;
+    return all.filter((m) => m.founder.sector.toLowerCase().includes(sectorFilter.toLowerCase()));
+  }, [profile, sectorFilter]);
+
+  const currentComposeMatch =
+    rankedMatches.find((m) => m.founder.id === activeComposeId) || rankedMatches[0];
+
+  const handleLogout = () => {
+    localStorage.removeItem("scoutindia_user");
+    setCurrentUser(null);
+    setRawResume("");
+    setUserName("");
+    setUserEmail("");
+    setSchoolName("");
+    setExcludedText("");
+    setBatchIds([]);
+    setTracker([]);
+    setEditedSubjects({});
+    setEditedBodies({});
+    setProfile(extractProfileFromText("", "", "", "", 5, []));
+    setActiveTab("profile");
+  };
+
+  if (!currentUser) {
+    return <LandingAuth onAuthenticated={hydrateUserWorkspace} />;
+  }
+
+  const handleExtractProfile = () => {
+    const extracted = extractProfileFromText(
+      rawResume,
+      userName,
+      userEmail,
+      schoolName,
+      weeklyGoal,
+      parseExcluded(excludedText)
+    );
+    const resolvedSchool = schoolName || extracted.schoolName;
+    if (!schoolName && resolvedSchool) {
+      setSchoolName(resolvedSchool);
+    }
+    setProfile(extracted);
+    persistUserProfile(rawResume, resolvedSchool, weeklyGoal, excludedText);
+    setActiveTab("matches");
+  };
+
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    let extractedText = "";
+
+    if (file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf")) {
+      const pdfjsLib = await import("pdfjs-dist");
+      pdfjsLib.GlobalWorkerOptions.workerSrc = `//unpkg.com/pdfjs-dist@${pdfjsLib.version}/build/pdf.worker.min.mjs`;
+
+      const arrayBuffer = await file.arrayBuffer();
+      const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+
+      const pageTexts: string[] = [];
+      for (let i = 1; i <= pdf.numPages; i++) {
+        const page = await pdf.getPage(i);
+        const content = await page.getTextContent();
+        const strings = content.items.map((item: any) => item.str || "");
+        pageTexts.push(strings.join(" "));
+      }
+      extractedText = pageTexts.join("\n").replace(/\s+/g, " ").trim();
+    } else {
+      extractedText = await file.text();
+    }
+
+    const trimmed = extractedText.slice(0, 5000);
+    setRawResume(trimmed);
+    const extracted = extractProfileFromText(
+      trimmed,
+      userName,
+      userEmail,
+      schoolName,
+      weeklyGoal,
+      parseExcluded(excludedText)
+    );
+    const resolvedSchool = schoolName || extracted.schoolName;
+    if (!schoolName && resolvedSchool) {
+      setSchoolName(resolvedSchool);
+    }
+    setProfile(extracted);
+    persistUserProfile(trimmed, resolvedSchool, weeklyGoal, excludedText);
+  };
+
+  const handleSendTestEmail = async () => {
+    if (!currentComposeMatch) return;
+    setSending(true);
+    setLastPreviewUrl(null);
+    const subject =
+      editedSubjects[currentComposeMatch.founder.id] ?? currentComposeMatch.draftSubject;
+    const body = editedBodies[currentComposeMatch.founder.id] ?? currentComposeMatch.draftBody;
+
+    try {
+      const res = await fetch("/api/test-send", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          toEmail: userEmail,
+          subject,
+          body,
+          startupDomain: currentComposeMatch.founder.domain,
+        }),
+      });
+      const data = await res.json();
+      if (data.previewUrl) setLastPreviewUrl(data.previewUrl);
+      if (typeof data.mxValid === "boolean") {
+        setMxResult({ valid: data.mxValid, records: data.mxRecords || [] });
+      }
+
+      const nextTracker: TrackerItem[] = [
+        {
+          founderId: currentComposeMatch.founder.id,
+          founderName: currentComposeMatch.founder.founderName,
+          company: currentComposeMatch.founder.company,
+          role: currentComposeMatch.founder.role,
+          subject,
+          status: "Test Sent",
+          updatedAt: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+          previewUrl: data.previewUrl,
+        },
+        ...tracker.filter((t) => t.founderId !== currentComposeMatch.founder.id),
+      ];
+      saveTracker(nextTracker);
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const updateTrackerStatus = (
+    founderId: string,
+    status: OutreachStatus,
+    meetingSlot?: string
+  ) => {
+    saveTracker(
+      tracker.map((t) =>
+        t.founderId === founderId
+          ? { ...t, status, meetingSlot: meetingSlot !== undefined ? meetingSlot : t.meetingSlot }
+          : t
+      )
+    );
+  };
+
+  const handleDraftFollowUp = (item: TrackerItem) => {
+    const firstName = item.founderName.split(" ")[0];
+    setBatchIds([]);
+    setActiveComposeId(item.founderId);
+    setLastPreviewUrl(null);
+    setMxResult(null);
+    setEditedSubjects({
+      ...editedSubjects,
+      [item.founderId]: `Re: ${item.subject}`,
+    });
+    setEditedBodies({
+      ...editedBodies,
+      [item.founderId]: `Hi ${firstName},\n\nFloating this back to the top of your inbox in case it got buried—would still love to share a quick 2-minute prototype idea tailored to ${item.company}.\n\nOpen to a brief 10-minute chat this week?\n\nBest,\n${userName || "Candidate"}`,
+    });
+    setActiveTab("compose");
+  };
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
+    <div className="min-h-screen bg-slate-50 text-slate-900 font-sans flex flex-col md:flex-row">
+      <Sidebar
+        activeTab={activeTab}
+        setActiveTab={setActiveTab}
+        matchCount={rankedMatches.length}
+        trackerCount={tracker.length}
+        userName={userName || "Candidate"}
+        onLogout={handleLogout}
+      />
+
+      <main className="flex-1 max-w-5xl mx-auto w-full px-6 py-8">
+        {activeTab === "profile" && (
+          <ProfileStep
+            userName={userName}
+            setUserName={setUserName}
+            userEmail={userEmail}
+            setUserEmail={setUserEmail}
+            schoolName={schoolName}
+            setSchoolName={setSchoolName}
+            weeklyGoal={weeklyGoal}
+            setWeeklyGoal={setWeeklyGoal}
+            excludedText={excludedText}
+            setExcludedText={setExcludedText}
+            rawResume={rawResume}
+            setRawResume={setRawResume}
+            profile={profile}
+            onLoadSample={() => {
+              setRawResume(SAMPLE_RESUME);
+              setUserName("Arjun Sharma");
+              setUserEmail("arjun.sharma@example.com");
+              setSchoolName("IIT Bombay");
+              setWeeklyGoal(5);
+              setExcludedText("");
+              setProfile(
+                extractProfileFromText(
+                  SAMPLE_RESUME,
+                  "Arjun Sharma",
+                  "arjun.sharma@example.com",
+                  "IIT Bombay",
+                  5,
+                  []
+                )
+              );
+            }}
+            onFileUpload={handleFileUpload}
+            onExtract={handleExtractProfile}
+          />
+        )}
+
+        {activeTab === "matches" && (
+          <MatchesStep
+            matches={rankedMatches}
+            sectorFilter={sectorFilter}
+            setSectorFilter={setSectorFilter}
+            onOpenDrawer={setSelectedDrawer}
+            onSelectCompose={(id) => {
+              setBatchIds([]);
+              setActiveComposeId(id);
+              setLastPreviewUrl(null);
+              setMxResult(null);
+              setActiveTab("compose");
+            }}
+            onStartBatch={(ids) => {
+              setBatchIds(ids);
+              setActiveComposeId(ids[0]);
+              setLastPreviewUrl(null);
+              setMxResult(null);
+              setActiveTab("compose");
+            }}
+          />
+        )}
+
+        {activeTab === "compose" && currentComposeMatch && (
+          <ComposeStep
+            matches={rankedMatches}
+            batchIds={batchIds}
+            currentMatch={currentComposeMatch}
+            userEmail={userEmail}
+            subject={
+              editedSubjects[currentComposeMatch.founder.id] ?? currentComposeMatch.draftSubject
+            }
+            body={editedBodies[currentComposeMatch.founder.id] ?? currentComposeMatch.draftBody}
+            sending={sending}
+            previewUrl={lastPreviewUrl}
+            mxResult={mxResult}
+            onSelectFounder={(id) => {
+              setActiveComposeId(id);
+              setLastPreviewUrl(null);
+              setMxResult(null);
+            }}
+            onSubjectChange={(val) =>
+              setEditedSubjects({ ...editedSubjects, [currentComposeMatch.founder.id]: val })
+            }
+            onBodyChange={(val) =>
+              setEditedBodies({ ...editedBodies, [currentComposeMatch.founder.id]: val })
+            }
+            onResetDraft={() => {
+              const nextB = { ...editedBodies };
+              const nextS = { ...editedSubjects };
+              delete nextB[currentComposeMatch.founder.id];
+              delete nextS[currentComposeMatch.founder.id];
+              setEditedBodies(nextB);
+              setEditedSubjects(nextS);
+            }}
+            onSendTest={handleSendTestEmail}
+          />
+        )}
+
+        {activeTab === "tracker" && (
+          <TrackerStep
+            items={tracker}
+            weeklyGoal={weeklyGoal}
+            onStatusChange={updateTrackerStatus}
+            onDraftFollowUp={handleDraftFollowUp}
+          />
+        )}
       </main>
+
+      <FounderDrawer
+        match={selectedDrawer}
+        onClose={() => setSelectedDrawer(null)}
+        onCompose={(id) => {
+          setBatchIds([]);
+          setActiveComposeId(id);
+          setSelectedDrawer(null);
+          setActiveTab("compose");
+        }}
+      />
     </div>
   );
 }
