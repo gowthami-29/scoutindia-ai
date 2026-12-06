@@ -2,6 +2,19 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
+/* Global Dark / Light Theme Toggle */
+html.dark-theme {
+  filter: invert(1) hue-rotate(180deg);
+  background-color: #09090b;
+}
+
+/* Prevent images, avatars, and videos from inverting colors */
+html.dark-theme img,
+html.dark-theme video,
+html.dark-theme picture {
+  filter: invert(1) hue-rotate(180deg);
+}
+
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {

@@ -13,6 +13,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
+import { supabase } from "@/lib/supabase";
 
 export interface AuthUser {
   id: string;
@@ -25,6 +26,14 @@ interface LandingAuthProps {
   onAuthenticated: (user: AuthUser) => void;
 }
 
+async function hashPassword(password: string, email: string): Promise<string> {
+  const data = new TextEncoder().encode(`${email.trim().toLowerCase()}:${password}`);
+  const hashBuffer = await crypto.subtle.digest("SHA-256", data);
+  return Array.from(new Uint8Array(hashBuffer))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
+
 export default function LandingAuth({ onAuthenticated }: LandingAuthProps) {
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [mode, setMode] = useState<"login" | "signup">("signup");
@@ -32,8 +41,9 @@ export default function LandingAuth({ onAuthenticated }: LandingAuthProps) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
     const cleanEmail = email.trim().toLowerCase();
@@ -47,37 +57,94 @@ export default function LandingAuth({ onAuthenticated }: LandingAuthProps) {
       return;
     }
 
-    const rawAccounts = localStorage.getItem("scoutindia_accounts");
-    const accounts: Record<string, { name: string; password: string }> = rawAccounts
-      ? JSON.parse(rawAccounts)
-      : {};
+    setLoading(true);
+    try {
+      const hashed = await hashPassword(password, cleanEmail);
+      const rawAccounts = localStorage.getItem("scoutindia_accounts");
+      const accounts: Record<string, { name: string; password: string }> = rawAccounts
+        ? JSON.parse(rawAccounts)
+        : {};
 
-    if (mode === "signup") {
-      if (accounts[cleanEmail]) {
-        setError("An account with this email already exists. Please Log In.");
-        return;
-      }
-      const cleanName = name.trim() || cleanEmail.split("@")[0].replace(/[._]/g, " ");
-      accounts[cleanEmail] = { name: cleanName, password };
-      localStorage.setItem("scoutindia_accounts", JSON.stringify(accounts));
+      if (mode === "signup") {
+        const cleanName = name.trim() || cleanEmail.split("@")[0].replace(/[._]/g, " ");
 
-      const userObj: AuthUser = { id: cleanEmail, name: cleanName, email: cleanEmail };
-      localStorage.setItem("scoutindia_user", JSON.stringify(userObj));
-      onAuthenticated(userObj);
-    } else {
-      const existing = accounts[cleanEmail];
-      if (!existing) {
-        setError("No account found with this email. Please Sign Up first.");
-        return;
-      }
-      if (existing.password !== password) {
-        setError("Incorrect password. Please try again.");
-        return;
-      }
+        if (supabase) {
+          const { data: existingUser } = await supabase
+            .from("users")
+            .select("email")
+            .eq("email", cleanEmail)
+            .maybeSingle();
 
-      const userObj: AuthUser = { id: cleanEmail, name: existing.name, email: cleanEmail };
-      localStorage.setItem("scoutindia_user", JSON.stringify(userObj));
-      onAuthenticated(userObj);
+          if (existingUser) {
+            setError("An account with this email already exists. Please Log In.");
+            return;
+          }
+
+          const { error: insertErr } = await supabase.from("users").insert({
+            email: cleanEmail,
+            name: cleanName,
+            password_hash: hashed,
+            last_login: new Date().toISOString(),
+          });
+
+          if (insertErr) {
+            setError(insertErr.message || "Could not create account.");
+            return;
+          }
+        } else if (accounts[cleanEmail]) {
+          setError("An account with this email already exists. Please Log In.");
+          return;
+        }
+
+        accounts[cleanEmail] = { name: cleanName, password };
+        localStorage.setItem("scoutindia_accounts", JSON.stringify(accounts));
+
+        const userObj: AuthUser = { id: cleanEmail, name: cleanName, email: cleanEmail };
+        localStorage.setItem("scoutindia_user", JSON.stringify(userObj));
+        onAuthenticated(userObj);
+      } else {
+        if (supabase) {
+          const { data: dbUser } = await supabase
+            .from("users")
+            .select("email, name, password_hash")
+            .eq("email", cleanEmail)
+            .maybeSingle();
+
+          if (dbUser) {
+            if (dbUser.password_hash !== hashed) {
+              setError("Incorrect password. Please try again.");
+              return;
+            }
+
+            await supabase
+              .from("users")
+              .update({ last_login: new Date().toISOString() })
+              .eq("email", cleanEmail);
+
+            const userObj: AuthUser = { id: cleanEmail, name: dbUser.name, email: cleanEmail };
+            localStorage.setItem("scoutindia_user", JSON.stringify(userObj));
+            onAuthenticated(userObj);
+            return;
+          }
+        }
+
+        // Fallback to localStorage if not found in Supabase
+        const existing = accounts[cleanEmail];
+        if (!existing) {
+          setError("No account found with this email. Please Sign Up first.");
+          return;
+        }
+        if (existing.password !== password) {
+          setError("Incorrect password. Please try again.");
+          return;
+        }
+
+        const userObj: AuthUser = { id: cleanEmail, name: existing.name, email: cleanEmail };
+        localStorage.setItem("scoutindia_user", JSON.stringify(userObj));
+        onAuthenticated(userObj);
+      }
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -135,7 +202,7 @@ export default function LandingAuth({ onAuthenticated }: LandingAuthProps) {
         <div className="space-y-6 max-w-3xl mx-auto">
           <div className="inline-flex items-center gap-2 rounded-full border border-indigo-500/30 bg-indigo-500/10 px-3.5 py-1 text-xs font-medium text-indigo-300">
             <Zap className="w-3.5 h-3.5 text-indigo-400" />
-            Built for Indian Startup Recruiting • 35 Curated Founders
+            Built for Indian Startup Recruiting • 43 Curated Founders
           </div>
 
           <h1 className="text-4xl sm:text-6xl font-extrabold tracking-tight text-white leading-[1.08]">
@@ -363,9 +430,16 @@ export default function LandingAuth({ onAuthenticated }: LandingAuthProps) {
 
               <Button
                 type="submit"
+                disabled={loading}
                 className="w-full bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl h-10 font-semibold"
               >
-                {mode === "signup" ? "Create Account & Enter" : "Log In"}
+                {loading
+                  ? mode === "signup"
+                    ? "Creating Account..."
+                    : "Signing In..."
+                  : mode === "signup"
+                  ? "Create Account & Enter"
+                  : "Log In"}
               </Button>
             </form>
           </div>

@@ -2,6 +2,7 @@
 
 import React, { useState, useMemo, useEffect } from "react";
 import startupsData from "@/data/startups.json";
+import { supabase } from "@/lib/supabase";
 import {
   extractProfileFromText,
   rankStartups,
@@ -50,6 +51,7 @@ export default function OutreachApp() {
     extractProfileFromText("", "", "", "", 5, [])
   );
 
+  const [startups, setStartups] = useState(startupsData);
   const [sectorFilter, setSectorFilter] = useState<string>("All");
   const [selectedDrawer, setSelectedDrawer] = useState<RankedMatch | null>(null);
   const [activeComposeId, setActiveComposeId] = useState<string>(startupsData[0].id);
@@ -60,6 +62,18 @@ export default function OutreachApp() {
   const [lastPreviewUrl, setLastPreviewUrl] = useState<string | null>(null);
   const [mxResult, setMxResult] = useState<{ valid: boolean; records: string[] } | null>(null);
   const [tracker, setTracker] = useState<TrackerItem[]>([]);
+
+  // Fetch startups from Supabase (/api/startups) with fallback to startups.json
+  useEffect(() => {
+    fetch("/api/startups")
+      .then((r) => r.json())
+      .then((d) => {
+        if (Array.isArray(d.startups) && d.startups.length > 0) {
+          setStartups(d.startups);
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   const hydrateUserWorkspace = (user: AuthUser) => {
     setCurrentUser(user);
@@ -77,6 +91,7 @@ export default function OutreachApp() {
       return;
     }
 
+    // 1. Load cached local profile immediately
     const savedProf = localStorage.getItem(getProfileKey(user.email));
     if (savedProf) {
       try {
@@ -101,8 +116,65 @@ export default function OutreachApp() {
       setProfile(extractProfileFromText("", user.name, user.email, "", 5, []));
     }
 
+    // 2. Sync saved profile from Supabase `users` table
+    if (supabase && user.email) {
+      supabase
+        .from("users")
+        .select("raw_resume, school_name, weekly_goal, excluded_text")
+        .eq("email", user.email.toLowerCase())
+        .maybeSingle()
+        .then(({ data }) => {
+          if (data && (data.raw_resume || data.school_name)) {
+            const text = data.raw_resume || "";
+            const school = data.school_name || "";
+            const goal = data.weekly_goal || 5;
+            const excl = data.excluded_text || "";
+            setRawResume(text);
+            setSchoolName(school);
+            setWeeklyGoal(goal);
+            setExcludedText(excl);
+            setProfile(
+              extractProfileFromText(text, user.name, user.email, school, goal, parseExcluded(excl))
+            );
+            localStorage.setItem(
+              getProfileKey(user.email),
+              JSON.stringify({ rawResume: text, schoolName: school, weeklyGoal: goal, excludedText: excl })
+            );
+          }
+        });
+    }
+
+    // 3. Load cached tracker immediately, then sync from Supabase `outreach_tracker`
     const userTracker = localStorage.getItem(getTrackerKey(user.email));
     setTracker(userTracker ? JSON.parse(userTracker) : []);
+
+    if (supabase && user.email) {
+      supabase
+        .from("outreach_tracker")
+        .select("*")
+        .eq("user_email", user.email.toLowerCase())
+        .order("updated_at", { ascending: false })
+        .then(({ data }) => {
+          if (data && data.length > 0) {
+            const dbItems: TrackerItem[] = data.map((row: any) => ({
+              founderId: row.founder_id,
+              founderName: row.founder_name,
+              company: row.company,
+              role: row.role,
+              subject: row.subject,
+              status: row.status as OutreachStatus,
+              meetingSlot: row.meeting_slot || undefined,
+              previewUrl: row.preview_url || undefined,
+              updatedAt: new Date(row.updated_at).toLocaleTimeString([], {
+                hour: "2-digit",
+                minute: "2-digit",
+              }),
+            }));
+            setTracker(dbItems);
+            localStorage.setItem(getTrackerKey(user.email), JSON.stringify(dbItems));
+          }
+        });
+    }
   };
 
   useEffect(() => {
@@ -123,18 +195,51 @@ export default function OutreachApp() {
       getProfileKey(userEmail),
       JSON.stringify({ rawResume: text, schoolName: school, weeklyGoal: goal, excludedText: excl })
     );
+
+    if (supabase) {
+      supabase
+        .from("users")
+        .update({
+          name: userName || userEmail.split("@")[0],
+          raw_resume: text,
+          school_name: school,
+          weekly_goal: goal,
+          excluded_text: excl,
+        })
+        .eq("email", userEmail.toLowerCase())
+        .then(() => {});
+    }
   };
 
   const saveTracker = (items: TrackerItem[]) => {
     setTracker(items);
     localStorage.setItem(getTrackerKey(userEmail), JSON.stringify(items));
+
+    if (supabase && userEmail && !currentUser?.isDemo && items.length > 0) {
+      const rows = items.map((t) => ({
+        user_email: userEmail.toLowerCase(),
+        founder_id: t.founderId,
+        founder_name: t.founderName,
+        company: t.company,
+        role: t.role,
+        subject: t.subject,
+        status: t.status,
+        meeting_slot: t.meetingSlot || null,
+        preview_url: t.previewUrl || null,
+        updated_at: new Date().toISOString(),
+      }));
+      supabase
+        .from("outreach_tracker")
+        .upsert(rows, { onConflict: "user_email,founder_id" })
+        .then(() => {});
+    }
   };
 
   const rankedMatches = useMemo(() => {
-    const all = rankStartups(profile, startupsData);
+    const all = rankStartups(profile, startups);
     if (sectorFilter === "All") return all;
     return all.filter((m) => m.founder.sector.toLowerCase().includes(sectorFilter.toLowerCase()));
-  }, [profile, sectorFilter]);
+  }, [profile, startups, sectorFilter]);
 
   const currentComposeMatch =
     rankedMatches.find((m) => m.founder.id === activeComposeId) || rankedMatches[0];
