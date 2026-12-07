@@ -160,8 +160,8 @@ export default function LandingAuth({ onAuthenticated }: LandingAuthProps) {
   };
 
   return (
-    <div className="min-h-screen bg-[#09090B] text-zinc-50 flex flex-col justify-between selection:bg-indigo-500/30">
-      <header className="sticky top-0 z-30 border-b border-zinc-800/80 bg-[#09090B]/80 backdrop-blur-md px-6 py-4">
+    <div className="landing-shell min-h-screen bg-[#09090B] text-zinc-50 flex flex-col justify-between selection:bg-indigo-500/30">
+      <header className="sticky top-0 z-30 border-b border-zinc-800/80 bg-[#09090B]/80 backdrop-blur-md pl-6 pr-28 py-4">
         <div className="max-w-6xl mx-auto flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-indigo-500 to-violet-600 text-white flex items-center justify-center font-bold shadow-md shadow-indigo-500/20">
@@ -222,7 +222,7 @@ export default function LandingAuth({ onAuthenticated }: LandingAuthProps) {
             <Button
               size="lg"
               onClick={handleGuestDemo}
-              className="bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl px-6 h-12 text-sm font-semibold shadow-lg shadow-indigo-600/25"
+              className="bg-indigo-600 hover:bg-indigo-500 !text-white rounded-xl px-6 h-12 text-sm font-semibold shadow-lg shadow-indigo-600/25"
             >
               <Sparkles className="w-4 h-4 mr-2" />
               Launch Instant Workspace Demo
@@ -353,7 +353,7 @@ export default function LandingAuth({ onAuthenticated }: LandingAuthProps) {
                     setMode("signup");
                   }}
                   className={`px-3.5 py-1.5 text-xs font-semibold rounded-lg transition ${
-                    mode === "signup" ? "bg-indigo-600 text-white" : "text-zinc-400 hover:text-white"
+                    mode === "signup" ? "bg-indigo-600 !text-white" : "text-zinc-400 hover:text-white"
                   }`}
                 >
                   Sign Up
@@ -365,7 +365,7 @@ export default function LandingAuth({ onAuthenticated }: LandingAuthProps) {
                     setMode("login");
                   }}
                   className={`px-3.5 py-1.5 text-xs font-semibold rounded-lg transition ${
-                    mode === "login" ? "bg-indigo-600 text-white" : "text-zinc-400 hover:text-white"
+                    mode === "login" ? "bg-indigo-600 !text-white" : "text-zinc-400 hover:text-white"
                   }`}
                 >
                   Log In
@@ -431,7 +431,7 @@ export default function LandingAuth({ onAuthenticated }: LandingAuthProps) {
               <Button
                 type="submit"
                 disabled={loading}
-                className="w-full bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl h-10 font-semibold"
+                className="w-full bg-indigo-600 hover:bg-indigo-500 !text-white rounded-xl h-10 font-semibold"
               >
                 {loading
                   ? mode === "signup"

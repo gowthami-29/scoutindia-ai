@@ -2,20 +2,22 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
-/* Global Dark / Light Theme Toggle */
-html.dark-theme {
-  filter: invert(1) hue-rotate(180deg);
-  background-color: #09090b;
+@custom-variant dark (&:where(.dark, .dark *));
+
+
+/* Auth Modal Inputs, Tab Switcher & Outline Button in Light Mode */
+html:not(.dark) .landing-shell input,
+html:not(.dark) .landing-shell .bg-zinc-900 {
+  background-color: #f4f4f5 !important;
+  color: #09090b !important;
+  border-color: #e4e4e7 !important;
 }
 
-/* Prevent images, avatars, and videos from inverting colors */
-html.dark-theme img,
-html.dark-theme video,
-html.dark-theme picture {
-  filter: invert(1) hue-rotate(180deg);
+html:not(.dark) .landing-shell .bg-zinc-900\/60 {
+  background-color: #ffffff !important;
+  color: #18181b !important;
+  border-color: #d4d4d8 !important;
 }
-
-@custom-variant dark (&:is(.dark *));
 
 @theme inline {
   --color-background: var(--background);
@@ -62,21 +64,23 @@ html.dark-theme picture {
 }
 
 :root {
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
+  --background: #f8fafc;
+  --foreground: #0f172a;
+  --card: #ffffff;
+  --card-foreground: #0f172a;
+  --popover: #ffffff;
+  --popover-foreground: #0f172a;
   --primary: oklch(0.205 0 0);
   --primary-foreground: oklch(0.985 0 0);
   --secondary: oklch(0.97 0 0);
   --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
+  --muted: #f1f5f9;
+  --muted-foreground: #64748b;
   --accent: oklch(0.97 0 0);
   --accent-foreground: oklch(0.205 0 0);
   --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
+  --border: #e2e8f0;
+  --input: #cbd5e1;
   --ring: oklch(0.708 0 0);
   --chart-1: oklch(0.87 0 0);
   --chart-2: oklch(0.556 0 0);
@@ -84,49 +88,47 @@ html.dark-theme picture {
   --chart-4: oklch(0.371 0 0);
   --chart-5: oklch(0.269 0 0);
   --radius: 0.625rem;
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
+  --sidebar: #ffffff;
+  --sidebar-foreground: #0f172a;
   --sidebar-primary: oklch(0.205 0 0);
   --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
+  --sidebar-accent: #f1f5f9;
+  --sidebar-accent-foreground: #0f172a;
+  --sidebar-border: #e2e8f0;
   --sidebar-ring: oklch(0.708 0 0);
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
 }
 
 .dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
+  --background: #09090b;
+  --foreground: #f4f4f5;
+  --card: #121215;
+  --card-foreground: #f4f4f5;
+  --popover: #121215;
+  --popover-foreground: #f4f4f5;
   --primary: oklch(0.922 0 0);
   --primary-foreground: oklch(0.205 0 0);
   --secondary: oklch(0.269 0 0);
   --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
+  --muted: #18181b;
+  --muted-foreground: #a1a1aa;
   --accent: oklch(0.269 0 0);
   --accent-foreground: oklch(0.985 0 0);
   --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
+  --border: #27272a;
+  --input: #3f3f46;
   --ring: oklch(0.556 0 0);
   --chart-1: oklch(0.87 0 0);
   --chart-2: oklch(0.556 0 0);
   --chart-3: oklch(0.439 0 0);
   --chart-4: oklch(0.371 0 0);
   --chart-5: oklch(0.269 0 0);
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
+  --sidebar: #121215;
+  --sidebar-foreground: #f4f4f5;
   --sidebar-primary: oklch(0.488 0.243 264.376);
   --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
+  --sidebar-accent: #18181b;
+  --sidebar-accent-foreground: #f4f4f5;
+  --sidebar-border: #27272a;
   --sidebar-ring: oklch(0.556 0 0);
 }
 
@@ -140,4 +142,129 @@ html.dark-theme picture {
   html {
     @apply font-sans;
   }
+}
+
+/* =========================================================
+   LIGHT MODE OVERRIDES (Workspace + Landing Page)
+   ========================================================= */
+html:not(.dark) [data-slot="card"] {
+  background-color: #ffffff !important;
+  color: #0f172a !important;
+  border-color: #e2e8f0 !important;
+}
+
+html:not(.dark) [data-slot="card"] input,
+html:not(.dark) [data-slot="card"] textarea,
+html:not(.dark) [data-slot="card"] select {
+  background-color: #ffffff !important;
+  color: #0f172a !important;
+  border-color: #cbd5e1 !important;
+}
+
+html:not(.dark) [data-slot="card"] .border-dashed,
+html:not(.dark) [data-slot="card"] .bg-slate-50\/70,
+html:not(.dark) [data-slot="card"] .bg-slate-100\/70,
+html:not(.dark) [data-slot="card"] .bg-zinc-900,
+html:not(.dark) [data-slot="card"] .bg-zinc-950 {
+  background-color: #f8fafc !important;
+  color: #334155 !important;
+  border-color: #cbd5e1 !important;
+}
+
+html:not(.dark) [data-slot="card"] button[data-variant="outline"],
+html:not(.dark) [data-slot="card"] .bg-slate-900 {
+  background-color: #f1f5f9 !important;
+  color: #0f172a !important;
+  border-color: #cbd5e1 !important;
+}
+
+html:not(.dark) .landing-shell {
+  background-color: #fafafa !important;
+  color: #09090b !important;
+}
+
+html:not(.dark) .landing-shell header {
+  background-color: rgba(255, 255, 255, 0.85) !important;
+  border-color: #e4e4e7 !important;
+}
+
+html:not(.dark) .landing-shell h1,
+html:not(.dark) .landing-shell h2,
+html:not(.dark) .landing-shell h3,
+html:not(.dark) .landing-shell .text-white {
+  color: #09090b !important;
+}
+
+html:not(.dark) .landing-shell .text-zinc-400,
+html:not(.dark) .landing-shell .text-zinc-300 {
+  color: #52525b !important;
+}
+
+html:not(.dark) .landing-shell .bg-zinc-900\/70,
+html:not(.dark) .landing-shell .bg-zinc-900\/40,
+html:not(.dark) .landing-shell .bg-zinc-950\/90,
+html:not(.dark) .landing-shell .bg-zinc-950 {
+  background-color: #ffffff !important;
+  border-color: #e4e4e7 !important;
+}
+
+/* =========================================================
+   DARK MODE OVERRIDES (Workspace + Cards + Dropzones)
+   ========================================================= */
+html.dark body,
+html.dark .bg-slate-50 {
+  background-color: #09090b !important;
+  color: #f4f4f5 !important;
+}
+
+html.dark aside,
+html.dark .bg-white,
+html.dark [data-slot="card"] {
+  background-color: #121215 !important;
+  color: #f4f4f5 !important;
+  border-color: #27272a !important;
+}
+
+html.dark .text-slate-900,
+html.dark .text-slate-800,
+html.dark .text-slate-700 {
+  color: #f4f4f5 !important;
+}
+
+html.dark .text-slate-600,
+html.dark .text-slate-500 {
+  color: #a1a1aa !important;
+}
+
+html.dark .border-slate-200,
+html.dark .border-slate-100 {
+  border-color: #27272a !important;
+}
+
+html.dark [data-slot="card"] input,
+html.dark [data-slot="card"] textarea,
+html.dark input,
+html.dark textarea,
+html.dark select {
+  background-color: #18181b !important;
+  color: #f4f4f5 !important;
+  border-color: #3f3f46 !important;
+}
+
+html.dark [data-slot="card"] .border-dashed,
+html.dark [data-slot="card"] .bg-slate-50\/70,
+html.dark [data-slot="card"] .bg-slate-100\/70,
+html.dark [data-slot="card"] .bg-slate-100 {
+  background-color: #18181b !important;
+  color: #e4e4e7 !important;
+  border-color: #3f3f46 !important;
+}
+
+html.dark .bg-emerald-50 {
+  background-color: rgba(16, 185, 129, 0.1) !important;
+  border-color: rgba(16, 185, 129, 0.25) !important;
+}
+
+html.dark .bg-indigo-50 {
+  background-color: rgba(99, 102, 241, 0.15) !important;
 }
