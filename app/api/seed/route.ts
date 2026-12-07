@@ -1,61 +1,52 @@
 import { NextResponse } from "next/server";
-import dns from "dns/promises";
-import nodemailer from "nodemailer";
+import startupsData from "@/data/startups.json";
+import { supabase } from "@/lib/supabase";
 
-export async function POST(req: Request) {
+export async function POST() {
   try {
-    const { toEmail, subject, body, startupDomain } = await req.json();
-
-    // 1. Live DNS MX check on startup domain
-    let mxValid = false;
-    let mxRecords: string[] = [];
-    if (startupDomain) {
-      try {
-        const cleanDomain = startupDomain
-          .replace(/^https?:\/\//i, "")
-          .replace(/^www\./i, "")
-          .split("/")[0]
-          .trim();
-        const records = await dns.resolveMx(cleanDomain);
-        mxRecords = records
-          .sort((a, b) => a.priority - b.priority)
-          .map((r) => r.exchange);
-        mxValid = mxRecords.length > 0;
-      } catch {
-        mxValid = false;
-      }
+    if (!supabase) {
+      return NextResponse.json(
+        { success: false, error: "Supabase client not configured" },
+        { status: 500 }
+      );
     }
 
-    // 2. Send safe sandbox test email via Ethereal SMTP
-    const testAccount = await nodemailer.createTestAccount();
-    const transporter = nodemailer.createTransport({
-      host: "smtp.ethereal.email",
-      port: 587,
-      secure: false,
-      auth: {
-        user: testAccount.user,
-        pass: testAccount.pass,
-      },
-    });
+    const rows = startupsData.map((s) => ({
+      id: s.id,
+      founder_name: s.founderName,
+      role: s.role,
+      company: s.company,
+      domain: s.domain,
+      website: s.website || "",
+      sector: s.sector,
+      stage: s.stage,
+      location: s.location,
+      alma_mater: s.almaMater || [],
+      past_companies: s.pastCompanies || [],
+      tags: s.tags || [],
+      bio: s.bio || "",
+      hook: s.hook || "",
+      email_pattern: s.emailPattern || "first@domain.com",
+    }));
 
-    const info = await transporter.sendMail({
-      from: `"ScoutIndia AI Sandbox" <${testAccount.user}>`,
-      to: toEmail || "candidate@example.com",
-      subject: `[SANDBOX TEST] ${subject}`,
-      text: body,
-    });
+    const { error } = await supabase
+      .from("startups")
+      .upsert(rows, { onConflict: "id" });
 
-    const previewUrl = nodemailer.getTestMessageUrl(info) || null;
+    if (error) {
+      return NextResponse.json(
+        { success: false, error: error.message },
+        { status: 500 }
+      );
+    }
 
     return NextResponse.json({
       success: true,
-      mxValid,
-      mxRecords,
-      previewUrl,
+      seededCount: rows.length,
     });
   } catch (err: any) {
     return NextResponse.json(
-      { success: false, error: err?.message || "Failed to send test email" },
+      { success: false, error: err?.message || "Failed to seed startups" },
       { status: 500 }
     );
   }
