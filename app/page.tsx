@@ -401,7 +401,7 @@ export default function OutreachApp() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 font-sans flex flex-col md:flex-row">
+    <div className="min-h-screen bg-slate-50 text-slate-900 font-sans flex flex-col md:flex-row items-start">
       <Sidebar
         activeTab={activeTab}
         setActiveTab={setActiveTab}

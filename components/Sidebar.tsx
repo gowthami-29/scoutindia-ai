@@ -30,7 +30,7 @@ export default function Sidebar({
   ] as const;
 
   return (
-    <aside className="w-full md:w-64 md:min-h-screen bg-white border-b md:border-b-0 md:border-r border-slate-200 flex flex-col justify-between shrink-0">
+    <aside className="w-full md:w-64 md:sticky md:top-0 md:h-screen md:overflow-y-auto shrink-0 border-b md:border-b-0 md:border-r border-slate-200 bg-white p-4 flex flex-col justify-between">
       <div>
         {/* Brand Header */}
         <div className="p-5 border-b border-slate-100 flex items-center gap-3">
